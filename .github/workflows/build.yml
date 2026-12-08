@@ -1,0 +1,46 @@
+name: Build and Test FinStudio
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Install Rust stable
+      uses: dtolnay/rust-toolchain@stable
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+        cache-dependency-path: ui/package-lock.json
+
+    - name: Install WebView2 & Build Dependencies
+      shell: pwsh
+      run: |
+        cargo --version
+        node --version
+        npm --version
+
+    - name: Build UI
+      working-directory: ./ui
+      run: |
+        npm install
+        npm run build
+
+    - name: Build Tauri / Rust Workspace
+      run: |
+        cargo build --verbose
+
+    - name: Run Tests
+      run: |
+        cargo test --verbose
