@@ -1,3 +1,6 @@
+https://github.com/BrailStudio/FinStudio/blob/main/src-tauri/icons/128x128%402x.png
+
+
 # Fin Studio
 
 **Record. Stream. Replay.**
@@ -176,7 +179,7 @@ record time.
 
 ## Credits
 
-FinStudio (Amin) , 
+BrailStudio (Amin) , 
 JernStudio
 
 ## License
