@@ -1,4 +1,5 @@
-use windows::Win32::Foundation::HMONITOR;
+use windows::core::Interface;
+use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 use windows::Win32::Graphics::Dxgi::{
     IDXGIAdapter1, IDXGIOutput1, IDXGIOutputDuplication, DXGI_OUTDUPL_FRAME_INFO,
@@ -64,13 +65,12 @@ impl DuplicationSession {
 }
 
 fn find_output_for_monitor(d3d: &D3dContext, monitor: HMONITOR) -> anyhow::Result<IDXGIOutput1> {
-    let dxgi_device: windows::Win32::Graphics::Dxgi::IDXGIDevice =
-        windows::core::Interface::cast(&d3d.device)?;
-    let adapter: IDXGIAdapter1 = unsafe { dxgi_device.GetAdapter()?.cast()? };
+    let dxgi_device: windows::Win32::Graphics::Dxgi::IDXGIDevice = d3d.device.cast()?;
+    let adapter: IDXGIAdapter1 = unsafe { dxgi_device.GetAdapter()?.cast::<IDXGIAdapter1>()? };
 
     let mut i = 0u32;
     loop {
-        let output = unsafe { adapter.EnumOutputs(i) };
+        let output: windows::core::Result<windows::Win32::Graphics::Dxgi::IDXGIOutput> = unsafe { adapter.EnumOutputs(i) };
         let output = match output {
             Ok(o) => o,
             Err(_) => anyhow::bail!("monitor not found on this adapter's outputs"),
@@ -84,7 +84,7 @@ fn find_output_for_monitor(d3d: &D3dContext, monitor: HMONITOR) -> anyhow::Resul
         };
 
         if desc.Monitor == monitor {
-            return Ok(output.cast()?);
+            return Ok(output.cast::<IDXGIOutput1>()?);
         }
     }
 }

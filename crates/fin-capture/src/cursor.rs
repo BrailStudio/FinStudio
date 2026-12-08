@@ -52,7 +52,6 @@ pub fn composite_cursor_onto_texture(
 
         dxgi_surface.ReleaseDC(None)?;
         let _ = DeleteDC(hdc);
-        let _ = SelectObject; // keep import path documented for future brush-based highlight ring
     }
 
     Ok(())

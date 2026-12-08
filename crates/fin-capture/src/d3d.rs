@@ -25,6 +25,13 @@ pub struct D3dContext {
     pub winrt_device: IDirect3DDevice,
 }
 
+// The D3D11 device is free-threaded, and the WinRT wrapper around it is an
+// agile object; the immediate context is only ever driven from one thread
+// at a time (the WGC callback thread), so sharing the context across
+// threads is sound in this app's usage.
+unsafe impl Send for D3dContext {}
+unsafe impl Sync for D3dContext {}
+
 impl D3dContext {
     /// Creates a hardware D3D11 device with BGRA support (required by
     /// Windows Graphics Capture, which always hands back BGRA8 surfaces)
@@ -69,8 +76,9 @@ impl D3dContext {
     /// backend needs to run on.
     pub fn open_shared_texture(&self, shared_handle: HANDLE) -> anyhow::Result<ID3D11Texture2D> {
         unsafe {
-            let texture: ID3D11Texture2D = self.device.OpenSharedResource(shared_handle)?;
-            Ok(texture)
+            let mut texture: Option<ID3D11Texture2D> = None;
+            self.device.OpenSharedResource(shared_handle, &mut texture)?;
+            texture.ok_or_else(|| anyhow::anyhow!("OpenSharedResource returned no texture"))
         }
     }
 }
@@ -82,7 +90,7 @@ impl D3dContext {
 pub fn texture_from_surface(
     surface: &windows::Graphics::DirectX::Direct3D11::IDirect3DSurface,
 ) -> anyhow::Result<ID3D11Texture2D> {
-    use windows::Win32::Graphics::Direct3D11::IDirect3DDxgiInterfaceAccess;
+    use windows::Win32::System::WinRT::Direct3D11::IDirect3DDxgiInterfaceAccess;
     unsafe {
         let access: IDirect3DDxgiInterfaceAccess = surface.cast()?;
         let texture: ID3D11Texture2D = access.GetInterface()?;
