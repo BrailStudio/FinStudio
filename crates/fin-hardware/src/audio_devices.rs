@@ -52,14 +52,16 @@ unsafe fn list_endpoints(
         let store: IPropertyStore = device.OpenPropertyStore(windows::Win32::System::Com::STGM_READ)?;
         let mut prop = store.GetValue(&PKEY_Device_FriendlyName)?;
 
-        // PROPVARIANT -> string: the friendly-name property is VT_LPWSTR (31)
-        // on real hardware; anything else is a malformed driver and is
-        // skipped rather than crashing.
-        let variant = &prop.Anonymous.Anonymous;
-        if variant.vt.0 == 31 {
-            let text = variant.Anonymous.pwszVal;
+        // PROPVARIANT -> string. windows-rs 0.58 gives no usable field
+        // access here, so read the documented 64-bit layout directly:
+        // `vt: u16` at offset 0 and the data union (here `pwszVal`) at
+        // offset 8. The friendly-name property is VT_LPWSTR (31); any
+        // other type is a malformed driver and is skipped.
+        let base = &prop as *const _ as *const u8;
+        if std::mem::size_of_val(&prop) >= 16 && *(base as *const u16) == 31 {
+            let text = *(base.add(8) as *const *const u16);
             if !text.is_null() {
-                if let Ok(name) = text.to_string() {
+                if let Ok(name) = windows::core::PCWSTR(text).to_string() {
                     names.push(name);
                 }
             }
