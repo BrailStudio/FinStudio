@@ -1,0 +1,13 @@
+[package]
+name = "fin-replay"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ffmpeg-next.workspace = true
+fin-core.workspace = true
+fin-encoder.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
