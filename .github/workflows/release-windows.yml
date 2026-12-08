@@ -55,7 +55,7 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
 
-      - name: Download prebuilt FFmpeg 7.1 (shared, GPL, with x264/NVENC/AMF/QSV)
+      - name: Download prebuilt FFmpeg 8.1 (shared, GPL, with x264/NVENC/AMF/QSV)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,9 +67,9 @@ jobs:
           $release.assets | Where-Object { $_.name -like "*win64-gpl-shared*" } | ForEach-Object { Write-Host "  $($_.name)" }
 
           $asset = $release.assets |
-            Where-Object { $_.name -like "ffmpeg-n7.1*win64-gpl-shared*.zip" } |
+            Where-Object { $_.name -like "ffmpeg-n8.1*win64-gpl-shared*.zip" } |
             Select-Object -First 1
-          if (-not $asset) { throw "No FFmpeg 7.1 win64-gpl-shared build found - see the list above." }
+          if (-not $asset) { throw "No FFmpeg 8.1 win64-gpl-shared build found - see the list above." }
           Write-Host "Using $($asset.name)"
 
           $zip = "$env:RUNNER_TEMP\ffmpeg.zip"
