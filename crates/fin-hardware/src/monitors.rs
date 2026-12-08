@@ -4,8 +4,10 @@ use std::ffi::c_void;
 use windows::Win32::Foundation::{BOOL, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW, DEVMODEW, ENUM_CURRENT_SETTINGS,
-    HDC, HMONITOR, MONITORINFOEXW, MONITORINFOF_PRIMARY,
+    HDC, HMONITOR, MONITORINFOEXW,
 };
+/// `MONITORINFOF_PRIMARY` from winuser.h (not exposed in this windows-rs version).
+const MONITORINFOF_PRIMARY: u32 = 1;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 
 /// Enumerates every active monitor with its real resolution, refresh rate,

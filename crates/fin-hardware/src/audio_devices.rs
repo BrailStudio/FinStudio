@@ -1,12 +1,11 @@
-use windows::core::PWSTR;
 use windows::Win32::Media::Audio::{
     eCapture, eRender, IMMDeviceEnumerator, MMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoUninitialize, StructuredStorage::PropVariantClear,
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, StructuredStorage::PropVariantClear,
     CLSCTX_ALL, COINIT_MULTITHREADED,
 };
-use windows::Win32::UI::Shell::PropertiesSystem::IPropertyStore;
+use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, PropVariantToStringAlloc};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 
 /// Enumerates active WASAPI render (speaker/headset — used for desktop
@@ -53,12 +52,13 @@ unsafe fn list_endpoints(
         let store: IPropertyStore = device.OpenPropertyStore(windows::Win32::System::Com::STGM_READ)?;
         let mut prop = store.GetValue(&PKEY_Device_FriendlyName)?;
 
-        // PROPVARIANT -> string: the friendly name property is always
-        // VT_LPWSTR for this key on real hardware; anything else means a
-        // malformed driver, which we skip rather than crash on.
-        let raw_pwstr = PWSTR(prop.Anonymous.Anonymous.Anonymous.pwszVal.0);
-        if let Ok(name) = raw_pwstr.to_string() {
-            names.push(name);
+        // PROPVARIANT -> string via the shell helper (no manual union
+        // access). A driver that returns a non-string value is skipped.
+        if let Ok(pw) = PropVariantToStringAlloc(&prop) {
+            if let Ok(name) = pw.to_string() {
+                names.push(name);
+            }
+            CoTaskMemFree(Some(pw.0 as *const std::ffi::c_void));
         }
         let _ = PropVariantClear(&mut prop);
     }

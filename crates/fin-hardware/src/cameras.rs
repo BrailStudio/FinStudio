@@ -1,5 +1,7 @@
+use windows::core::PWSTR;
+use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::Media::MediaFoundation::{
-    IMFActivate, MFCreateAttributes, MFEnumDeviceSources, MFShutdown, MFStartup,
+    IMFActivate, IMFAttributes, MFCreateAttributes, MFEnumDeviceSources, MFShutdown, MFStartup,
     MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,
     MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID, MF_VERSION,
 };
@@ -23,19 +25,38 @@ pub fn enumerate_cameras() -> anyhow::Result<Vec<String>> {
 const MFSTARTUP_FULL_FLAG: u32 = 0;
 
 unsafe fn enumerate_inner() -> anyhow::Result<Vec<String>> {
-    let attributes = MFCreateAttributes(1)?;
+    let mut attributes: Option<IMFAttributes> = None;
+    MFCreateAttributes(&mut attributes, 1)?;
+    let attributes = attributes.ok_or_else(|| anyhow::anyhow!("MFCreateAttributes returned no object"))?;
     attributes.SetGUID(
         &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,
         &MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID,
     )?;
 
-    let devices: Vec<Option<IMFActivate>> = MFEnumDeviceSources(&attributes)?;
+    let mut raw: *mut Option<IMFActivate> = std::ptr::null_mut();
+    let mut count = 0u32;
+    MFEnumDeviceSources(&attributes, &mut raw, &mut count)?;
 
     let mut names = Vec::new();
-    for device in devices.into_iter().flatten() {
-        if let Ok(name) = device.GetAllocatedString(&MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME) {
-            names.push(name.0.to_string_lossy());
+    if !raw.is_null() {
+        for i in 0..count as usize {
+            if let Some(device) = &*raw.add(i) {
+                let mut name = PWSTR::null();
+                let mut len = 0u32;
+                if device
+                    .GetAllocatedString(&MF_DEVSOURCE_ATTRIBUTE_FRIENDLY_NAME, &mut name, &mut len)
+                    .is_ok()
+                {
+                    names.push(String::from_utf16_lossy(name.as_wide()));
+                    CoTaskMemFree(Some(name.0 as *const std::ffi::c_void));
+                }
+            }
         }
+        // Release each activation object, then the array itself.
+        for i in 0..count as usize {
+            std::ptr::drop_in_place(raw.add(i));
+        }
+        CoTaskMemFree(Some(raw as *const std::ffi::c_void));
     }
 
     Ok(names)
