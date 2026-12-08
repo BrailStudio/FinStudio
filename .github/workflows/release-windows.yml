@@ -49,8 +49,12 @@ jobs:
         shell: pwsh
         run: |
           choco install llvm --yes --no-progress
-          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" |
-            Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $llvmPath = "C:\Program Files\LLVM\bin"
+          if (-not (Test-Path $llvmPath)) {
+              $llvmPath = "C:\LLVM\bin"
+          }
+          Write-Host "Setting LIBCLANG_PATH to $llvmPath"
+          "LIBCLANG_PATH=$llvmPath" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
