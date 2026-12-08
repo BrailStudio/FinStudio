@@ -1,5 +1,12 @@
-https://github.com/BrailStudio/FinStudio/blob/main/src-tauri/icons/128x128%402x.png
+<p align="center">
+  <img src="https://github.com/BrailStudio/FinStudio/blob/main/src-tauri/icons/128x128%402x.png?raw=true" width="128" alt="FinStudio Logo">
+</p>
 
+<h1 align="center">FinStudio</h1>
+
+<p align="center">
+  A modern financial management application.
+</p>
 
 # Fin Studio
 
