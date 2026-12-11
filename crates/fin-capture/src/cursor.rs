@@ -1,6 +1,6 @@
 use windows::Win32::Foundation::POINT;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
-use windows::Win32::Graphics::Gdi::{DeleteDC, DeleteObject, SelectObject};
+use windows::Win32::Graphics::Gdi::{DeleteDC, DeleteObject};
 use windows::Win32::UI::WindowsAndMessaging::{
     DrawIconEx, GetCursorInfo, GetIconInfo, CURSORINFO, CURSOR_SHOWING, DI_NORMAL,
 };

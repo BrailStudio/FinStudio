@@ -176,8 +176,8 @@ record time.
 
 ## Credits
 
-BrailStudio (Amin) , 
-JernStudio , Brail Coopertion .
+FinStudio (Amin) , 
+JernStudio
 
 ## License
 

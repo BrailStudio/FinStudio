@@ -77,11 +77,7 @@ fn find_output_for_monitor(d3d: &D3dContext, monitor: HMONITOR) -> anyhow::Resul
         };
         i += 1;
 
-        let desc: DXGI_OUTPUT_DESC = unsafe {
-            let mut d = DXGI_OUTPUT_DESC::default();
-            output.GetDesc(&mut d)?;
-            d
-        };
+        let desc: DXGI_OUTPUT_DESC = unsafe { output.GetDesc()? };
 
         if desc.Monitor == monitor {
             return Ok(output.cast::<IDXGIOutput1>()?);

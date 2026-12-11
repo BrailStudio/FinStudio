@@ -13,6 +13,33 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::Foundation::FILETIME;
 
+/// PDH calls report success differently depending on the windows-rs
+/// version (a plain status code or a `Result`); this accepts either so the
+/// code below doesn't depend on which one the crate returns.
+trait PdhStatus {
+    fn succeeded(self) -> bool;
+}
+impl PdhStatus for u32 {
+    fn succeeded(self) -> bool {
+        self == 0
+    }
+}
+impl PdhStatus for i32 {
+    fn succeeded(self) -> bool {
+        self == 0
+    }
+}
+impl PdhStatus for windows::Win32::Foundation::WIN32_ERROR {
+    fn succeeded(self) -> bool {
+        self.0 == 0
+    }
+}
+impl PdhStatus for windows::core::Result<()> {
+    fn succeeded(self) -> bool {
+        self.is_ok()
+    }
+}
+
 /// Samples this process's RAM/CPU usage plus (best-effort, since it
 /// requires an undocumented-but-stable PDH counter path) GPU engine
 /// utilization. CPU percent is computed from the delta between two
@@ -142,18 +169,18 @@ impl ResourceMonitor {
         let Some(gpu) = &self.gpu_query else { return (None, None) };
 
         unsafe {
-            if PdhCollectQueryData(gpu.query).is_err() {
+            if !PdhCollectQueryData(gpu.query).succeeded() {
                 return (None, None);
             }
 
             let mut fmt_value = PDH_FMT_COUNTERVALUE::default();
-            let usage = if PdhGetFormattedCounterValue(gpu.engine_counter, PDH_FMT_DOUBLE, None, &mut fmt_value).is_ok() {
+            let usage = if PdhGetFormattedCounterValue(gpu.engine_counter, PDH_FMT_DOUBLE, None, &mut fmt_value).succeeded() {
                 Some(fmt_value.Anonymous.doubleValue)
             } else {
                 None
             };
 
-            let vram = if PdhGetFormattedCounterValue(gpu.vram_counter, PDH_FMT_DOUBLE, None, &mut fmt_value).is_ok() {
+            let vram = if PdhGetFormattedCounterValue(gpu.vram_counter, PDH_FMT_DOUBLE, None, &mut fmt_value).succeeded() {
                 Some(fmt_value.Anonymous.doubleValue / (1024.0 * 1024.0))
             } else {
                 None
@@ -179,15 +206,21 @@ fn filetime_to_u64(ft: FILETIME) -> u64 {
 fn try_open_gpu_query() -> anyhow::Result<GpuQuery> {
     unsafe {
         let mut query = PDH_HQUERY::default();
-        PdhOpenQueryW(PCWSTR::null(), 0, &mut query)?;
+        if !PdhOpenQueryW(PCWSTR::null(), 0, &mut query).succeeded() {
+            anyhow::bail!("PdhOpenQueryW failed");
+        }
 
         let mut engine_counter = PDH_HCOUNTER::default();
         let engine_path = widestring("\\GPU Engine(*)\\Utilization Percentage");
-        PdhAddEnglishCounterW(query, PCWSTR(engine_path.as_ptr()), 0, &mut engine_counter)?;
+        if !PdhAddEnglishCounterW(query, PCWSTR(engine_path.as_ptr()), 0, &mut engine_counter).succeeded() {
+            anyhow::bail!("GPU engine counter is not available");
+        }
 
         let mut vram_counter = PDH_HCOUNTER::default();
         let vram_path = widestring("\\GPU Process Memory(*)\\Dedicated Usage");
-        PdhAddEnglishCounterW(query, PCWSTR(vram_path.as_ptr()), 0, &mut vram_counter)?;
+        if !PdhAddEnglishCounterW(query, PCWSTR(vram_path.as_ptr()), 0, &mut vram_counter).succeeded() {
+            anyhow::bail!("GPU memory counter is not available");
+        }
 
         Ok(GpuQuery { query, engine_counter, vram_counter })
     }
