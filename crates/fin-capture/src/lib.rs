@@ -23,5 +23,6 @@ pub mod readback;
 
 pub use compositor::CaptureRegion;
 pub use engine::{CaptureEngine, CaptureHandle};
+pub use hub::CaptureHub;
 pub use screenshot::ScreenshotCapture;
 pub use sources::CaptureSource;
