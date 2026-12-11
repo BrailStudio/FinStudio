@@ -7,6 +7,16 @@ use ffmpeg_next::software::scaling::{Context as Scaler, Flags as ScaleFlags};
 
 use crate::traits::VideoEncoder;
 
+/// `ffmpeg_next`'s swscale wrapper owns a raw `*mut SwsContext`, which has no
+/// auto `Send` impl even though a SwsContext holds no thread-affine state —
+/// FFmpeg itself moves these contexts between worker threads freely. The
+/// encode loop runs on its own thread, so every `VideoEncoder` must be
+/// `Send`; this asserts that bound for the scaler alone. The context is only
+/// ever used from whichever thread currently owns the `FfmpegEncoder`, never
+/// concurrently (`&mut self` on every call).
+struct SendScaler(Scaler);
+unsafe impl Send for SendScaler {}
+
 /// Maps our backend/codec pair to the exact FFmpeg encoder name.
 fn ffmpeg_encoder_name(backend: EncoderBackend, codec: VideoCodec) -> &'static str {
     match (backend, codec) {
@@ -33,7 +43,7 @@ pub struct FfmpegEncoder {
     frame_rate: u32,
     /// BGRA/NV12 -> NV12 converter (also rescales when the captured size
     /// differs from the configured output size). Rebuilt on source change.
-    scaler: Option<(Scaler, ffmpeg::format::Pixel, u32, u32)>,
+    scaler: Option<(SendScaler, ffmpeg::format::Pixel, u32, u32)>,
     first_ts_100ns: Option<i64>,
     /// Time between "recording started" and the first video frame, so video
     /// lines up with audio, which starts at recording start.
@@ -189,12 +199,13 @@ impl FfmpegEncoder {
                 ScaleFlags::BILINEAR,
             )
             .map_err(|e| FinError::Internal(format!("scaler init failed: {e}")))?;
-            self.scaler = Some((scaler, src_pixel, sw, sh));
+            self.scaler = Some((SendScaler(scaler), src_pixel, sw, sh));
         }
 
         let mut out = ffmpeg::frame::Video::new(ffmpeg::format::Pixel::NV12, self.width, self.height);
         let (scaler, ..) = self.scaler.as_mut().expect("scaler just created");
         scaler
+            .0
             .run(&src, &mut out)
             .map_err(|e| FinError::Internal(format!("pixel conversion failed: {e}")))?;
         Ok(out)

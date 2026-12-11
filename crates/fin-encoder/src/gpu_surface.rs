@@ -17,6 +17,34 @@ pub struct HwDeviceContext {
     raw: *mut ffi::AVBufferRef,
 }
 
+/// The leading fields of FFmpeg's `AVD3D11VADeviceContext`
+/// (`libavutil/hwcontext_d3d11va.h`):
+///
+/// ```c
+/// typedef struct AVD3D11VADeviceContext {
+///     ID3D11Device        *device;
+///     ID3D11DeviceContext *device_context;
+///     ID3D11VideoDevice   *video_device;
+///     ID3D11VideoContext  *video_context;
+///     void (*lock)(void *);
+///     void (*unlock)(void *);
+///     void *lock_ctx;
+///     UINT BindFlags;
+///     UINT MiscFlags;
+/// } AVD3D11VADeviceContext;
+/// ```
+///
+/// `ffmpeg-sys-next` only binds `libavutil/hwcontext.h`, not the
+/// D3D11-specific header, so the struct isn't in `ffi`. Only `device` is
+/// ever written here — `av_hwdevice_ctx_init` derives the device context,
+/// video device and video context from it — and it is the first field of a
+/// `#[repr(C)]` struct, so mirroring just this prefix is layout-safe: it can
+/// never read or clobber the fields that follow.
+#[repr(C)]
+struct D3d11vaDeviceContextHead {
+    device: *mut std::ffi::c_void,
+}
+
 // SAFETY: AVBufferRef for a hw device context is reference-counted by
 // FFmpeg internally and safe to move across threads as long as it isn't
 // mutated concurrently without synchronization — which this codebase
@@ -40,7 +68,7 @@ impl HwDeviceContext {
             raw = ret;
 
             let ctx = &mut *((*raw).data as *mut ffi::AVHWDeviceContext);
-            let d3d11_ctx = &mut *(ctx.hwctx as *mut ffi::AVD3D11VADeviceContext);
+            let d3d11_ctx = &mut *(ctx.hwctx as *mut D3d11vaDeviceContextHead);
 
             // Hand FFmpeg our existing device and AddRef it so FFmpeg's
             // eventual Release on context teardown doesn't outlive our own
@@ -79,11 +107,10 @@ trait CastToRawAddRef {
 impl CastToRawAddRef for ID3D11Device {
     unsafe fn cast_to_raw_and_addref(&self, out: &mut *mut std::ffi::c_void) {
         use windows::core::Interface;
-        let ptr = self.as_raw();
-        // AddRef because AVD3D11VADeviceContext takes ownership and will
-        // Release it exactly once when the hw device context is freed.
-        let unknown: windows::core::IUnknown = std::mem::transmute_copy(self);
-        std::mem::forget(unknown.clone()); // clone() does the AddRef
-        *out = ptr as *mut std::ffi::c_void;
+        // `Clone` on a COM interface is AddRef. That extra reference is
+        // deliberately leaked here: AVD3D11VADeviceContext takes ownership
+        // and Releases it exactly once when the hw device context is freed.
+        std::mem::forget(self.clone());
+        *out = self.as_raw();
     }
 }
