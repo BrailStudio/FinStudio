@@ -59,13 +59,10 @@ impl HwDeviceContext {
     /// device's adapter without an inter-device copy.
     pub fn from_existing_device(device: &ID3D11Device) -> anyhow::Result<Self> {
         unsafe {
-            let mut raw: *mut ffi::AVBufferRef = std::ptr::null_mut();
-
-            let ret = ffi::av_hwdevice_ctx_alloc(ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_D3D11VA);
-            if ret.is_null() {
+            let mut raw = ffi::av_hwdevice_ctx_alloc(ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_D3D11VA);
+            if raw.is_null() {
                 anyhow::bail!("av_hwdevice_ctx_alloc returned null");
             }
-            raw = ret;
 
             let ctx = &mut *((*raw).data as *mut ffi::AVHWDeviceContext);
             let d3d11_ctx = &mut *(ctx.hwctx as *mut D3d11vaDeviceContextHead);

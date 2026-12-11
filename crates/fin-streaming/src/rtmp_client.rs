@@ -39,7 +39,7 @@ impl RtmpClient {
         let connect_results = session
             .request_connection(app)
             .map_err(|e| FinError::StreamConnectFailed(format!("connect request failed: {e:?}")))?;
-        send_results(&mut stream, connect_results).await
+        send_results(&mut stream, vec![connect_results]).await
             .map_err(|e| FinError::StreamConnectFailed(e.to_string()))?;
 
         let mut client = Self {
@@ -54,7 +54,7 @@ impl RtmpClient {
             .session
             .request_publishing(stream_key.to_string(), rml_rtmp::sessions::PublishRequestType::Live)
             .map_err(|e| FinError::StreamConnectFailed(format!("publish request failed: {e:?}")))?;
-        client.send(publish_results).await?;
+        client.send(vec![publish_results]).await?;
 
         client.wait_for_publish_success().await?;
 
@@ -81,11 +81,17 @@ impl RtmpClient {
         let timestamp_ms = u32::from_be_bytes([0, flv_tag[4], flv_tag[5], flv_tag[6]]);
 
         let results = if tag_type == 9 {
-            self.session
-                .publish_video_data(bytes::Bytes::copy_from_slice(payload), timestamp_ms.into(), false)
+            self.session.publish_video_data(
+                bytes::Bytes::copy_from_slice(payload),
+                rml_rtmp::time::RtmpTimestamp::new(timestamp_ms),
+                false,
+            )
         } else {
-            self.session
-                .publish_audio_data(bytes::Bytes::copy_from_slice(payload), timestamp_ms.into(), false)
+            self.session.publish_audio_data(
+                bytes::Bytes::copy_from_slice(payload),
+                rml_rtmp::time::RtmpTimestamp::new(timestamp_ms),
+                false,
+            )
         }
         .map_err(|e| FinError::StreamDisconnected(format!("publish failed: {e:?}")))?;
 

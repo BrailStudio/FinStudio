@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use fin_core::config::{StreamProfile, StreamingProtocol};
-use fin_core::error::{FinError, FinResult};
+use fin_core::error::FinError;
 use serde::{Deserialize, Serialize};
 
 use crate::rtmp_client::RtmpClient;

@@ -84,19 +84,17 @@ fn cpu_brand_string() -> String {
     #[cfg(target_arch = "x86_64")]
     {
         use std::arch::x86_64::__cpuid;
-        unsafe {
-            let mut bytes = Vec::with_capacity(48);
-            for leaf in 0x80000002u32..=0x80000004u32 {
-                let r = __cpuid(leaf);
-                for reg in [r.eax, r.ebx, r.ecx, r.edx] {
-                    bytes.extend_from_slice(&reg.to_le_bytes());
-                }
+        let mut bytes = Vec::with_capacity(48);
+        for leaf in 0x80000002u32..=0x80000004u32 {
+            let r = __cpuid(leaf);
+            for reg in [r.eax, r.ebx, r.ecx, r.edx] {
+                bytes.extend_from_slice(&reg.to_le_bytes());
             }
-            String::from_utf8_lossy(&bytes)
-                .trim_matches(char::from(0))
-                .trim()
-                .to_string()
         }
+        String::from_utf8_lossy(&bytes)
+            .trim_matches(char::from(0))
+            .trim()
+            .to_string()
     }
     #[cfg(not(target_arch = "x86_64"))]
     {
