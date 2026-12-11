@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capabilities for the Fin Studio main window: core APIs (events, window, path, tray) used by the UI.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
