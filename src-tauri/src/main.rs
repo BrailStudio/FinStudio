@@ -292,7 +292,12 @@ async fn dispatch_hotkey_action(action: HotkeyAction, app: &tauri::AppHandle, st
             if state.streaming.lock().await.is_some() {
                 commands::stop_streaming_impl(state).await
             } else {
-                match state.config.lock().await.active_stream_profile {
+                // Read the active profile out of the config before awaiting
+                // the start call: holding the config lock across that await
+                // would deadlock against `start_streaming_impl`'s own
+                // `state.config.lock()`.
+                let active = state.config.lock().await.active_stream_profile;
+                match active {
                     Some(id) => commands::start_streaming_impl(app, state, id).await,
                     // No configured destination: a hotkey must never pop a
                     // dialog mid-game, so this is a no-op the UI explains.

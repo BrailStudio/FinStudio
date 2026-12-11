@@ -27,6 +27,10 @@ tauri-plugin-shell = "2.0"
 tauri-plugin-dialog = "2.0"
 tauri-plugin-notification = "2.0"
 
+# Win32 types are used directly in command handlers (HMONITOR for monitor
+# ids), so the app crate needs the same bindings as the engine crates.
+windows.workspace = true
+
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
