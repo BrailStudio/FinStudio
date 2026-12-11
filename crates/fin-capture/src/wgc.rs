@@ -34,6 +34,10 @@ pub struct WgcSession {
     session: GraphicsCaptureSession,
 }
 
+// WinRT capture objects are agile (free-threaded); the session is only
+// started and stopped, never used concurrently from two threads.
+unsafe impl Send for WgcSession {}
+
 impl WgcSession {
     pub fn start(
         d3d: Arc<D3dContext>,

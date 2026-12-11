@@ -9,11 +9,13 @@
 
 pub mod aac_encoder;
 pub mod controls;
+pub mod filters;
 pub mod mixer;
 pub mod pipeline;
 pub mod resampler;
 pub mod wasapi;
 
 pub use controls::{apply_track_controls, AudioLevels};
+pub use filters::FilterState;
 pub use pipeline::{AudioPipeline, MeterLevels};
 pub use wasapi::WasapiCapture;

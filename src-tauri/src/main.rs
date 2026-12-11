@@ -1,6 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use tauri::Emitter;
+
 mod commands;
+mod scenes;
+mod youtube;
 mod events;
 mod state;
 
@@ -49,6 +53,32 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let state = app.state::<Arc<AppState>>().inner().clone();
+
+            // Audio level meters: while a recording or stream has audio, the
+            // UI gets the current levels ten times a second.
+            let meter_state = state.clone();
+            let meter_handle = handle.clone();
+            tauri::async_runtime::spawn(async move {
+                let mut tick = tokio::time::interval(std::time::Duration::from_millis(100));
+                loop {
+                    tick.tick().await;
+                    let levels = meter_state
+                        .recording
+                        .try_lock()
+                        .ok()
+                        .and_then(|g| g.as_ref().and_then(|h| h.audio.as_ref().map(|a| a.levels())))
+                        .or_else(|| {
+                            meter_state
+                                .streaming
+                                .try_lock()
+                                .ok()
+                                .and_then(|g| g.as_ref().and_then(|h| h.audio.as_ref().map(|a| a.levels())))
+                        });
+                    if let Some(levels) = levels {
+                        let _ = meter_handle.emit("audio-levels", levels);
+                    }
+                }
+            });
 
             // Check for a crashed previous session before anything else
             // touches the recordings directory — see fin-recovery's
@@ -133,6 +163,27 @@ fn main() {
             commands::run_benchmark,
             commands::pause_recording,
             commands::resume_recording,
+            scenes::scenes_get,
+            scenes::scenes_set_enabled,
+            scenes::scenes_save,
+            scenes::scenes_switch,
+            scenes::scenes_set_transition,
+            scenes::scenes_set_studio_mode,
+            scenes::scenes_commit_preview,
+            scenes::scenes_preview_start,
+            scenes::scenes_preview_stop,
+            commands::add_marker,
+            youtube::youtube_status,
+            youtube::youtube_save_config,
+            youtube::youtube_login,
+            youtube::youtube_logout,
+            youtube::youtube_list_broadcasts,
+            youtube::youtube_create_broadcast,
+            youtube::youtube_delete_broadcast,
+            youtube::youtube_transition,
+            youtube::youtube_use_for_stream,
+            youtube::youtube_chat_poll,
+            youtube::youtube_chat_send,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Fin Studio");

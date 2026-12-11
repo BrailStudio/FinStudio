@@ -1,13 +1,3 @@
-<p align="center">
-  <img src="https://github.com/BrailStudio/FinStudio/blob/main/src-tauri/icons/128x128%402x.png?raw=true" width="128" alt="FinStudio Logo">
-</p>
-
-<h1 align="center">FinStudio</h1>
-
-<p align="center">
-  A modern financial management application.
-</p>
-
 # Fin Studio
 
 **Record. Stream. Replay.**
@@ -187,8 +177,11 @@ record time.
 ## Credits
 
 BrailStudio (Amin) , 
-JernStudio
+JernStudio , Brail Coopertion .
 
 ## License
 
-Not yet decided — add one before distributing.
+Fin Studio's source code is open source under the **MIT License** (see `LICENSE`).
+
+The Windows installer bundles FFmpeg DLLs that are covered by the GPL; see
+`THIRD_PARTY_NOTICES.md` before redistributing the installer.

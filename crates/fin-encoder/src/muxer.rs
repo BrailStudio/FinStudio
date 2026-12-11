@@ -123,7 +123,7 @@ pub fn remux(input_path: &Path, output_path: &Path) -> FinResult<()> {
             .map_err(|e| FinError::OutputFileError(output_path.display().to_string(), e.to_string()))?;
         out_stream.set_parameters(stream.parameters());
         unsafe {
-            (*out_stream.parameters_mut().as_mut_ptr()).codec_tag = 0;
+            (*out_stream.parameters().as_mut_ptr()).codec_tag = 0;
         }
         mapping[stream.index()] = out_index;
         out_index += 1;

@@ -38,11 +38,21 @@ export interface RecordingSettings {
   highlight_cursor: boolean;
 }
 
+export interface AudioFilters {
+  gate_enabled: boolean;
+  gate_threshold_db: number;
+  comp_enabled: boolean;
+  comp_threshold_db: number;
+  comp_ratio: number;
+  makeup_db: number;
+}
+
 export interface AudioTrackSettings {
   enabled: boolean;
   muted: boolean;
   volume: number;
   device_id: string | null;
+  filters: AudioFilters;
 }
 
 export interface AudioSettings {
@@ -183,11 +193,141 @@ export interface CaptureSourceDto {
   label: string;
 }
 
+// ---- Scenes (mirror fin_scenes::model; tagged enums use snake_case) ----
+
+export type SourceKind =
+  | { type: "display"; monitor_id: number }
+  | { type: "window"; hwnd: number; title: string }
+  | { type: "image"; path: string }
+  | { type: "color"; rgba: [number, number, number, number] }
+  | { type: "text"; text: string; size_px: number; rgba: [number, number, number, number] };
+
+export interface SceneItem {
+  id: string;
+  name: string;
+  source: SourceKind;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  opacity: number;
+  visible: boolean;
+  keep_aspect: boolean;
+}
+
+export interface Scene {
+  id: string;
+  name: string;
+  items: SceneItem[];
+}
+
+export interface SceneCollection {
+  scenes: Scene[];
+  active: string | null;
+  stinger_path?: string | null;
+}
+
+export type TransitionKind =
+  | "cut"
+  | "fade"
+  | "slide_left"
+  | "slide_right"
+  | "slide_up"
+  | "slide_down"
+  | "wipe_left"
+  | "wipe_right"
+  | "wipe_up"
+  | "wipe_down"
+  | "stinger";
+
+export interface TransitionSettings {
+  kind: TransitionKind;
+  duration_ms: number;
+}
+
+export interface ScenesState {
+  canvas_width: number;
+  canvas_height: number;
+  enabled: boolean;
+  running: boolean;
+  collection: SceneCollection;
+  transition: TransitionSettings;
+  program: string | null;
+  preview: string | null;
+  studio_mode: boolean;
+}
+
+// ---- YouTube ----
+
+export interface YoutubeStatus {
+  client_id: string;
+  has_secret: boolean;
+  signed_in: boolean;
+  channel: string | null;
+}
+
+export interface YtBroadcast {
+  id: string;
+  title: string;
+  description: string;
+  scheduled_start: string | null;
+  status: string;
+  privacy: string;
+  stream_id: string | null;
+  live_chat_id: string | null;
+}
+
+export interface YtChatMessage {
+  id: string;
+  author: string;
+  text: string;
+  published_at: string;
+  is_owner: boolean;
+  is_moderator: boolean;
+}
+
+export interface YtChatPage {
+  messages: YtChatMessage[];
+  next_page_token: string | null;
+  polling_interval_ms: number;
+}
+
 export const api = {
   getHardwareProfile: () => invoke<CapabilityProfile>("get_hardware_profile"),
   getConfig: () => invoke<AppConfig>("get_config"),
   saveConfig: (config: AppConfig) => invoke<void>("save_config", { config }),
   listCapturableWindows: () => invoke<CaptureSourceDto[]>("list_capturable_windows"),
+
+  scenesGet: () => invoke<ScenesState>("scenes_get"),
+  scenesSetEnabled: (enabled: boolean) => invoke<ScenesState>("scenes_set_enabled", { enabled }),
+  scenesSave: (collection: SceneCollection) => invoke<ScenesState>("scenes_save", { collection }),
+  scenesSwitch: (sceneId: string) => invoke<ScenesState>("scenes_switch", { sceneId }),
+  scenesSetTransition: (kind: TransitionKind, durationMs: number) =>
+    invoke<ScenesState>("scenes_set_transition", { kind, durationMs }),
+  scenesSetStudioMode: (enabled: boolean) =>
+    invoke<ScenesState>("scenes_set_studio_mode", { enabled }),
+  scenesCommitPreview: () => invoke<ScenesState>("scenes_commit_preview"),
+  scenesPreviewStart: () => invoke<ScenesState>("scenes_preview_start"),
+  scenesPreviewStop: () => invoke<void>("scenes_preview_stop"),
+
+  addMarker: (label?: string) => invoke<string>("add_marker", { label: label ?? null }),
+
+  youtubeStatus: () => invoke<YoutubeStatus>("youtube_status"),
+  youtubeSaveConfig: (clientId: string, clientSecret: string) =>
+    invoke<YoutubeStatus>("youtube_save_config", { clientId, clientSecret }),
+  youtubeLogin: () => invoke<YoutubeStatus>("youtube_login"),
+  youtubeLogout: () => invoke<YoutubeStatus>("youtube_logout"),
+  youtubeListBroadcasts: () => invoke<YtBroadcast[]>("youtube_list_broadcasts"),
+  youtubeCreateBroadcast: (title: string, description: string, privacy: string) =>
+    invoke<YtBroadcast>("youtube_create_broadcast", { title, description, privacy }),
+  youtubeDeleteBroadcast: (id: string) => invoke<void>("youtube_delete_broadcast", { id }),
+  youtubeTransition: (id: string, status: string) =>
+    invoke<void>("youtube_transition", { id, status }),
+  youtubeUseForStream: (id: string) => invoke<string>("youtube_use_for_stream", { id }),
+  youtubeChatPoll: (liveChatId: string, pageToken: string | null) =>
+    invoke<YtChatPage>("youtube_chat_poll", { liveChatId, pageToken }),
+  youtubeChatSend: (liveChatId: string, text: string) =>
+    invoke<void>("youtube_chat_send", { liveChatId, text }),
 
   startRecording: (monitorHandleId: number) => invoke<void>("start_recording", { monitorHandleId }),
   stopRecording: () => invoke<void>("stop_recording"),

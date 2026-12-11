@@ -1,3 +1,32 @@
+# Fin Studio v1.0.0 - build status
+
+**Read this first.** The source in this package was written and fixed without
+access to a Rust compiler. Compile errors were found by running the GitHub
+Actions build (`.github/workflows/release-windows.yml`) and fixing what it
+reported, one crate at a time. Progress at the time of packaging:
+
+- `ffmpeg-next` compiles against FFmpeg 8.1 (prebuilt GPL shared build).
+- `fin-core` and `fin-hardware` compiled in CI.
+- `fin-capture` errors were fixed from the CI log; the later crates
+  (audio, encoder, streaming, replay, security, performance, storage,
+  hotkeys, recovery, and the Tauri app) had not yet been built when this
+  package was made, and received a read-through audit only.
+- Nothing has been run on a real Windows machine. Treat recording, audio and
+  streaming as untested until a build passes and you try them.
+- Linux is not supported. The code is Windows-specific (capture, audio,
+  hotkeys, credentials, hardware detection).
+- The installer bundles FFmpeg's DLLs (copied in by the workflow). If the
+  installed app fails to start, check that the DLLs sit next to the exe.
+
+- Scenes, transitions, studio mode, text sources, the live preview, drag/resize
+  and the dockable Studio screen (`fin-scenes` + `ui/src/scenes.ts`) were added
+  after the last CI build and have never been compiled. The same is true of
+  `fin-youtube` (YouTube login, broadcasts, chat), which has also never been
+  run against the real YouTube API. The audio mixer/filters, image stinger and
+  floating docks were added in the same unbuilt batch.
+
+Version 1.0.0, author Brail Studio.
+
 # Build status
 
 This was written in a Linux sandbox with no Windows machine, no network

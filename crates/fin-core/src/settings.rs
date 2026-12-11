@@ -4,6 +4,35 @@ use serde::{Deserialize, Serialize};
 /// mixer before encoding; gain is applied to the microphone input only.
 /// Levels for the UI meters are published as events rather than polled,
 /// so an idle meter costs nothing.
+/// Per-track audio filters. Everything is off by default (the spec asks
+/// for no expensive audio processing unless the user turns it on).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AudioFilters {
+    pub gate_enabled: bool,
+    /// Signals quieter than this are muted (dBFS, e.g. -50).
+    pub gate_threshold_db: f32,
+    pub comp_enabled: bool,
+    /// Signals above this are turned down (dBFS, e.g. -18).
+    pub comp_threshold_db: f32,
+    /// 1.0 = no compression, 4.0 = 4:1.
+    pub comp_ratio: f32,
+    /// Gain added after compression, in dB.
+    pub makeup_db: f32,
+}
+
+impl Default for AudioFilters {
+    fn default() -> Self {
+        Self {
+            gate_enabled: false,
+            gate_threshold_db: -50.0,
+            comp_enabled: false,
+            comp_threshold_db: -18.0,
+            comp_ratio: 3.0,
+            makeup_db: 0.0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudioTrackSettings {
     pub enabled: bool,
@@ -11,6 +40,8 @@ pub struct AudioTrackSettings {
     /// 0.0 to 1.0 linear gain applied at mix time.
     pub volume: f32,
     pub device_id: Option<String>,
+    #[serde(default)]
+    pub filters: AudioFilters,
 }
 
 impl Default for AudioTrackSettings {
@@ -20,6 +51,7 @@ impl Default for AudioTrackSettings {
             muted: false,
             volume: 1.0,
             device_id: None,
+            filters: AudioFilters::default(),
         }
     }
 }

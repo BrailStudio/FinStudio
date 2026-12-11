@@ -1,6 +1,7 @@
 import "./style.css";
 import { api, type AppConfig, type CapabilityProfile, type TestResult } from "./lib/api";
 import { onAppEvent } from "./lib/events";
+import { attachScenes, leaveScenes, loadScenes, renderScenes } from "./scenes";
 
 /* ------------------------------------------------------------------
    The spec (§29) asks for an interface built around three primary
@@ -11,7 +12,7 @@ import { onAppEvent } from "./lib/events";
    the gear, and Advanced controls only appear in Advanced mode.
    ------------------------------------------------------------------ */
 
-type Screen = "home" | "settings" | "streaming-setup";
+type Screen = "home" | "settings" | "streaming-setup" | "scenes";
 type SettingsTab =
   | "general"
   | "recording"
@@ -78,6 +79,36 @@ const state: UiState = {
 };
 
 const app = document.getElementById("app")!;
+const sceneHooks = {
+  rerender: () => render(),
+  toast: (m: string) => showToast(m),
+  hardware: () => state.hardware,
+  status: () => ({
+    recording: state.isRecording,
+    streaming: state.isStreaming,
+    paused: state.isPaused,
+    micMuted: state.config?.audio.microphone.muted ?? false,
+    desktopMuted: state.config?.audio.desktop.muted ?? false,
+    cpu: state.stats.cpu,
+    gpu: state.stats.gpu,
+    ram: state.stats.ram,
+    captureFps: state.stats.captureFps,
+    droppedPercent: state.stats.droppedPercent,
+    connection: state.stats.connectionState,
+  }),
+  config: () => state.config,
+  patchConfig: (mutate: (c: AppConfig) => void) => void patchConfig(mutate),
+  reloadConfig: async () => {
+    state.config = await api.getConfig();
+  },
+  toggleRecord: () => void toggleRecord(),
+  toggleStream: () => void toggleStream(),
+  toggleMute: (which: "mic" | "desktop") =>
+    void patchConfig((c) => {
+      if (which === "mic") c.audio.microphone.muted = !c.audio.microphone.muted;
+      else c.audio.desktop.muted = !c.audio.desktop.muted;
+    }),
+};
 let toastTimer: number | undefined;
 
 /* ---------------------------- helpers ---------------------------- */
@@ -305,12 +336,15 @@ function render() {
       ? renderHome()
       : state.screen === "streaming-setup"
       ? renderStreamingSetup()
+      : state.screen === "scenes"
+      ? renderScenes(sceneHooks)
       : renderSettings();
 
   if (state.toast) {
     app.insertAdjacentHTML("beforeend", `<div class="toast">${esc(state.toast)}</div>`);
   }
   attachHandlers();
+  if (state.screen === "scenes") attachScenes(app, sceneHooks);
 }
 
 function renderHome(): string {
@@ -321,8 +355,11 @@ function renderHome(): string {
 
   return `
     <header class="app-bar">
-      <div class="brand">FIN RECORDER</div>
-      <button class="icon-btn" id="open-settings" aria-label="Settings" title="Settings">\u2699</button>
+      <div class="brand">FIN STUDIO</div>
+      <div class="app-bar-actions">
+        <button class="icon-btn" id="open-scenes" aria-label="Scenes" title="Studio: scenes, preview, docks">\u25A6</button>
+        <button class="icon-btn" id="open-settings" aria-label="Settings" title="Settings">\u2699</button>
+      </div>
     </header>
 
     <main class="home">
@@ -713,9 +750,16 @@ function attachHandlers() {
     render();
   });
   on("#back-home", "click", () => {
+    if (state.screen === "scenes") leaveScenes();
     state.screen = "home";
     state.testResult = null;
     render();
+  });
+  on("#open-scenes", "click", () => {
+    state.screen = "scenes";
+    loadScenes()
+      .catch((e) => showToast(String(e)))
+      .finally(() => render());
   });
   on("#open-streaming-setup", "click", () => {
     state.screen = "streaming-setup";

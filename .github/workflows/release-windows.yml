@@ -49,12 +49,8 @@ jobs:
         shell: pwsh
         run: |
           choco install llvm --yes --no-progress
-          $llvmPath = "C:\Program Files\LLVM\bin"
-          if (-not (Test-Path $llvmPath)) {
-              $llvmPath = "C:\LLVM\bin"
-          }
-          Write-Host "Setting LIBCLANG_PATH to $llvmPath"
-          "LIBCLANG_PATH=$llvmPath" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "LIBCLANG_PATH=C:\Program Files\LLVM\bin" |
+            Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
@@ -66,7 +62,7 @@ jobs:
         run: |
           # Ask GitHub for the real asset list instead of guessing a filename.
           $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; "User-Agent" = "fin-studio-ci" }
-          $release = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/latest"
+          $release = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest"
           Write-Host "Available win64 shared builds:"
           $release.assets | Where-Object { $_.name -like "*win64-gpl-shared*" } | ForEach-Object { Write-Host "  $($_.name)" }
 
@@ -94,6 +90,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Icon generation failed" }
 
           Copy-Item src-tauri/icons/32x32.png src-tauri/icons/tray.png -Force
+
+      - name: Bundle FFmpeg DLLs with the app
+        shell: pwsh
+        run: |
+          # The installer must ship FFmpeg's DLLs next to the exe, or the app
+          # fails to start on a PC that doesn't have FFmpeg installed.
+          New-Item -ItemType Directory -Force -Path src-tauri/ffmpeg-dlls | Out-Null
+          Copy-Item "$env:FFMPEG_DIR\bin\*.dll" src-tauri/ffmpeg-dlls/ -Force
+          Get-ChildItem src-tauri/ffmpeg-dlls | Select-Object Name
 
       - name: Build EXE and MSI
         shell: pwsh

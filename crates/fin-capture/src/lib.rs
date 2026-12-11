@@ -18,6 +18,7 @@ pub mod duplication;
 pub mod cursor;
 pub mod webcam;
 pub mod engine;
+pub mod hub;
 pub mod readback;
 
 pub use compositor::CaptureRegion;

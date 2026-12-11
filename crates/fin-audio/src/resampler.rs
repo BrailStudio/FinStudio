@@ -1,52 +1,88 @@
-use fin_core::error::{FinError, FinResult};
+use fin_core::error::FinResult;
 use fin_core::frame::AudioFrame;
-use ffmpeg_next as ffmpeg;
-use ffmpeg_next::software::resampling::Context as SwrContext;
 
 /// The single sample rate / channel count every source is converted to
 /// before mixing and encoding, so the mixer is a plain sample sum.
 pub const PIPELINE_SAMPLE_RATE: u32 = 48_000;
 pub const PIPELINE_CHANNELS: u16 = 2;
 
-const PACKED_F32: ffmpeg::format::Sample = ffmpeg::format::Sample::F32(ffmpeg::format::sample::Type::Packed);
-
+/// Pure-Rust resampler + channel mixer: any input rate and channel count
+/// becomes 48 kHz stereo f32. Linear interpolation with the phase carried
+/// across calls, so chunk boundaries don't click. (Kept in plain Rust on
+/// purpose: it has no dependence on FFmpeg's channel-layout API.)
 pub struct Resampler {
-    ctx: SwrContext,
     input_rate: u32,
     input_channels: u16,
-    input_layout: ffmpeg::channel_layout::ChannelLayout,
+    /// Input samples advanced per output sample.
+    step: f64,
+    /// Position of the next output sample, in input-sample units relative
+    /// to the start of the next chunk. Always >= -1 between calls.
+    pos: f64,
+    /// Last stereo sample of the previous chunk (index -1 of the next one).
+    prev: Option<(f32, f32)>,
 }
 
 impl Resampler {
     pub fn new(input_rate: u32, input_channels: u16) -> FinResult<Self> {
-        ffmpeg::init().map_err(|e| FinError::AudioDeviceError(e.to_string()))?;
-        let input_layout = ffmpeg::channel_layout::ChannelLayout::default(input_channels as i32);
-        let output_layout = ffmpeg::channel_layout::ChannelLayout::STEREO;
-
-        let ctx = SwrContext::get(
-            PACKED_F32,
-            input_layout,
+        Ok(Self {
             input_rate,
-            PACKED_F32,
-            output_layout,
-            PIPELINE_SAMPLE_RATE,
-        )
-        .map_err(|e| FinError::AudioDeviceError(format!("resampler init failed: {e}")))?;
-
-        Ok(Self { ctx, input_rate, input_channels, input_layout })
+            input_channels: input_channels.max(1),
+            step: input_rate.max(1) as f64 / PIPELINE_SAMPLE_RATE as f64,
+            pos: 0.0,
+            prev: None,
+        })
     }
 
     /// True if this instance still matches the source format (a WASAPI
     /// endpoint's format can change mid-session).
     pub fn matches(&self, rate: u32, channels: u16) -> bool {
-        self.input_rate == rate && self.input_channels == channels
+        self.input_rate == rate && self.input_channels == channels.max(1)
     }
 
-    /// Converts interleaved f32 PCM to 48 kHz stereo f32. May return an
-    /// empty frame while swresample is still filling its internal delay.
+    /// Folds one interleaved input frame down to stereo.
+    fn to_stereo(&self, frame: &[f32]) -> (f32, f32) {
+        match frame.len() {
+            1 => (frame[0], frame[0]),
+            2 => (frame[0], frame[1]),
+            n => {
+                // Standard layout order: FL FR FC LFE BL BR (SL SR).
+                // Centre and surrounds are folded in at -3 dB; LFE is dropped.
+                const K: f32 = 0.707;
+                let mut l = frame[0];
+                let mut r = frame[1];
+                if n > 2 {
+                    l += K * frame[2];
+                    r += K * frame[2];
+                }
+                if n > 4 {
+                    l += K * frame[4];
+                }
+                if n > 5 {
+                    r += K * frame[5];
+                }
+                if n > 6 {
+                    l += K * frame[6];
+                }
+                if n > 7 {
+                    r += K * frame[7];
+                }
+                ((l * 0.6).clamp(-1.0, 1.0), (r * 0.6).clamp(-1.0, 1.0))
+            }
+        }
+    }
+
+    /// Converts interleaved f32 PCM to 48 kHz stereo f32.
     pub fn resample(&mut self, frame: &AudioFrame) -> FinResult<AudioFrame> {
         let channels = self.input_channels as usize;
-        let sample_count = frame.samples.len() / 4 / channels.max(1);
+        let samples: Vec<f32> = frame
+            .samples
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
+        let input: Vec<(f32, f32)> = samples
+            .chunks_exact(channels)
+            .map(|f| self.to_stereo(f))
+            .collect();
 
         let mut out_frame = AudioFrame {
             samples: bytes::Bytes::new(),
@@ -55,25 +91,38 @@ impl Resampler {
             timestamp_100ns: frame.timestamp_100ns,
             source: frame.source,
         };
-        if sample_count == 0 {
+        let n = input.len();
+        if n == 0 {
             return Ok(out_frame);
         }
 
-        let mut input = ffmpeg::frame::Audio::new(PACKED_F32, sample_count, self.input_layout);
-        input.set_rate(self.input_rate);
-        let byte_len = sample_count * channels * 4;
-        input.data_mut(0)[..byte_len].copy_from_slice(&frame.samples[..byte_len]);
+        let prev = *self.prev.get_or_insert(input[0]);
+        let at = |i: isize| -> (f32, f32) {
+            if i < 0 {
+                prev
+            } else {
+                input[i as usize]
+            }
+        };
 
-        let mut output = ffmpeg::frame::Audio::empty();
-        self.ctx
-            .run(&input, &mut output)
-            .map_err(|e| FinError::AudioDeviceError(format!("resample failed: {e}")))?;
-
-        let out_samples = output.samples();
-        if out_samples > 0 {
-            let out_bytes = out_samples * PIPELINE_CHANNELS as usize * 4;
-            out_frame.samples = bytes::Bytes::copy_from_slice(&output.data(0)[..out_bytes]);
+        let mut out: Vec<u8> = Vec::with_capacity(((n as f64 / self.step) as usize + 2) * 8);
+        let limit = (n - 1) as f64;
+        while self.pos < limit {
+            let i = self.pos.floor();
+            let frac = (self.pos - i) as f32;
+            let a = at(i as isize);
+            let b = at(i as isize + 1);
+            let l = a.0 + (b.0 - a.0) * frac;
+            let r = a.1 + (b.1 - a.1) * frac;
+            out.extend_from_slice(&l.to_le_bytes());
+            out.extend_from_slice(&r.to_le_bytes());
+            self.pos += self.step;
         }
+
+        self.pos -= n as f64;
+        self.prev = Some(input[n - 1]);
+
+        out_frame.samples = bytes::Bytes::from(out);
         Ok(out_frame)
     }
 }

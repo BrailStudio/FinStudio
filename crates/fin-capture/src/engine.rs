@@ -65,6 +65,12 @@ pub struct CaptureHandle {
 }
 
 impl CaptureHandle {
+    /// Wraps any frame sender (e.g. the scene engine's output) so encoders
+    /// can treat it exactly like a raw capture.
+    pub fn from_sender(frame_tx: broadcast::Sender<Arc<VideoFrame>>) -> Self {
+        Self { frame_tx }
+    }
+
     pub fn subscribe(&self) -> broadcast::Receiver<Arc<VideoFrame>> {
         self.frame_tx.subscribe()
     }

@@ -17,13 +17,14 @@ use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITH
 
 use crate::aac_encoder::AacEncoder;
 use crate::controls::{apply_track_controls, AudioLevels};
+use crate::filters::FilterState;
 use crate::mixer::AudioMixer;
 use crate::resampler::{Resampler, PIPELINE_SAMPLE_RATE};
 use crate::wasapi::WasapiCapture;
 
 const TICK: Duration = Duration::from_millis(10);
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, serde::Serialize)]
 pub struct MeterLevels {
     pub desktop: AudioLevels,
     pub microphone: AudioLevels,
@@ -40,6 +41,7 @@ pub struct AudioPipeline {
 struct Source {
     capture: WasapiCapture,
     resampler: Option<Resampler>,
+    filters: FilterState,
 }
 
 impl AudioPipeline {
@@ -113,7 +115,7 @@ fn open_sources(settings: &AudioSettings) -> (Option<Source>, Option<Source>, Op
 
     let desktop = if settings.desktop.enabled {
         match WasapiCapture::open_desktop_loopback() {
-            Ok(c) => Some(Source { capture: c, resampler: None }),
+            Ok(c) => Some(Source { capture: c, resampler: None, filters: FilterState::default() }),
             Err(e) => {
                 tracing::warn!("desktop audio unavailable: {e}");
                 last_err = Some(e.to_string());
@@ -126,7 +128,7 @@ fn open_sources(settings: &AudioSettings) -> (Option<Source>, Option<Source>, Op
 
     let mic = if settings.microphone.enabled {
         match WasapiCapture::open_microphone(settings.microphone.device_id.as_deref()) {
-            Ok(c) => Some(Source { capture: c, resampler: None }),
+            Ok(c) => Some(Source { capture: c, resampler: None, filters: FilterState::default() }),
             Err(e) => {
                 tracing::warn!("microphone unavailable: {e}");
                 last_err = Some(e.to_string());
@@ -217,6 +219,8 @@ fn run(
                 if converted.samples.is_empty() {
                     continue;
                 }
+                let track_filters = if which == 0 { &current.desktop.filters } else { &current.microphone.filters };
+                source.filters.process_frame(&mut converted, track_filters);
                 let lv = apply_track_controls(&mut converted, &current);
                 {
                     let mut m = levels.lock();

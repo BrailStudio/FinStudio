@@ -8,6 +8,8 @@ members = [
     "crates/fin-audio",
     "crates/fin-streaming",
     "crates/fin-replay",
+    "crates/fin-scenes",
+    "crates/fin-youtube",
     "crates/fin-performance",
     "crates/fin-storage",
     "crates/fin-security",
@@ -18,7 +20,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 authors = ["Brail Studio"]
 license = "MIT"
@@ -33,6 +35,8 @@ fin-encoder = { path = "crates/fin-encoder" }
 fin-audio = { path = "crates/fin-audio" }
 fin-streaming = { path = "crates/fin-streaming" }
 fin-replay = { path = "crates/fin-replay" }
+fin-scenes = { path = "crates/fin-scenes" }
+fin-youtube = { path = "crates/fin-youtube" }
 fin-performance = { path = "crates/fin-performance" }
 fin-storage = { path = "crates/fin-storage" }
 fin-security = { path = "crates/fin-security" }

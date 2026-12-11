@@ -35,7 +35,7 @@ impl AacEncoder {
         encoder.set_rate(PIPELINE_SAMPLE_RATE as i32);
         encoder.set_bit_rate(AAC_BITRATE);
         encoder.set_format(ffmpeg::format::Sample::F32(ffmpeg::format::sample::Type::Planar));
-        encoder.set_channel_layout(ffmpeg::channel_layout::ChannelLayout::STEREO);
+        encoder.set_channel_layout(ffmpeg::channel_layout::ChannelLayout::default(2));
         encoder.set_time_base(ffmpeg::Rational::new(1, PIPELINE_SAMPLE_RATE as i32));
         encoder.set_flags(ffmpeg::codec::Flags::GLOBAL_HEADER);
 
@@ -102,7 +102,7 @@ impl AacEncoder {
         let mut frame = ffmpeg::frame::Audio::new(
             ffmpeg::format::Sample::F32(ffmpeg::format::sample::Type::Planar),
             samples,
-            ffmpeg::channel_layout::ChannelLayout::STEREO,
+            ffmpeg::channel_layout::ChannelLayout::default(2),
         );
         frame.set_rate(PIPELINE_SAMPLE_RATE);
         frame.set_pts(Some(self.next_pts));

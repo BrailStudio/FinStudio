@@ -12,3 +12,5 @@ Thumbs.db
 
 # Recovery/config artifacts if the app is ever run from a dev checkout
 /FinStudio/
+
+src-tauri/ffmpeg-dlls/

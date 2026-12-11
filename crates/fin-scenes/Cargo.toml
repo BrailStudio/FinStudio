@@ -1,0 +1,15 @@
+[package]
+name = "fin-scenes"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+fin-core.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+serde.workspace = true
+uuid.workspace = true
+bytes.workspace = true
+parking_lot.workspace = true
+fontdue = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "gif"] }

@@ -94,6 +94,11 @@ async fn ensure_capture(
     config: &AppConfig,
     monitor: Option<isize>,
 ) -> Result<CaptureHandle, String> {
+    // Scenes enabled: encoders read the scene engine's composed output.
+    if state.scene_file.lock().await.enabled {
+        return crate::scenes::ensure_engine(state, config, monitor).await;
+    }
+
     let mut guard = state.capture.lock().await;
     if let Some(engine) = guard.as_ref() {
         return Ok(engine.handle());
@@ -126,6 +131,9 @@ async fn release_capture_if_idle(state: &Arc<AppState>) {
     }
     if let Some(replay) = state.replay.lock().await.take() {
         replay.shutdown();
+    }
+    if !state.scene_preview.load(std::sync::atomic::Ordering::Relaxed) {
+        crate::scenes::stop_engine(state).await;
     }
     if let Some(mut engine) = state.capture.lock().await.take() {
         engine.stop();
@@ -463,6 +471,39 @@ pub async fn remove_stream_profile(state: State<'_, Arc<AppState>>, profile_id: 
     config.stream_profiles.retain(|p| p.id != profile_id);
     state.config_store.save(&config).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Appends a timestamped marker to `<recording>.markers.txt`. Times are
+/// measured from the start of the recording and do not subtract pauses.
+#[tauri::command]
+pub async fn add_marker(
+    state: State<'_, Arc<AppState>>,
+    label: Option<String>,
+) -> Result<String, String> {
+    use std::io::Write;
+
+    let guard = state.recording.lock().await;
+    let Some(handle) = guard.as_ref() else {
+        return Err("Markers can only be added while recording.".into());
+    };
+    let total_ms = handle.started_at.elapsed().as_millis();
+    let stamp = format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        total_ms / 3_600_000,
+        (total_ms / 60_000) % 60,
+        (total_ms / 1000) % 60,
+        total_ms % 1000
+    );
+    let marker_path = handle.output_path.with_extension("markers.txt");
+    let label = label.filter(|l| !l.trim().is_empty()).unwrap_or_else(|| "Marker".to_string());
+
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&marker_path)
+        .map_err(|e| format!("Could not write the marker file: {e}"))?;
+    writeln!(file, "{stamp}\t{label}").map_err(|e| e.to_string())?;
+    Ok(stamp)
 }
 
 #[tauri::command]
