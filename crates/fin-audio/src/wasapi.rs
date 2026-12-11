@@ -3,7 +3,7 @@ use fin_core::frame::{AudioFrame, AudioSource};
 use windows::Win32::Media::Audio::{
     eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDevice, IMMDeviceEnumerator,
     MMDeviceEnumerator, AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED,
-    AUDCLNT_STREAMFLAGS_LOOPBACK, WAVEFORMATEX,
+    AUDCLNT_STREAMFLAGS_LOOPBACK,
 };
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 
@@ -36,7 +36,7 @@ impl WasapiCapture {
     pub fn open_desktop_loopback() -> FinResult<Self> {
         let device = default_endpoint(eRender)
             .map_err(|e| FinError::AudioDeviceError(e.to_string()))?;
-        Self::open(device, AUDCLNT_STREAMFLAGS_LOOPBACK.0 as u32, AudioSource::DesktopLoopback)
+        Self::open(device, AUDCLNT_STREAMFLAGS_LOOPBACK, AudioSource::DesktopLoopback)
     }
 
     /// Opens a specific microphone by its WASAPI endpoint (resolved from

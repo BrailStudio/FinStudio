@@ -176,7 +176,7 @@ fn run(
     let mut paused_total = Duration::ZERO;
     let mut paused_since: Option<Instant> = None;
 
-    let mut send = |packets: Vec<EncodedPacket>| -> bool {
+    let send = |packets: Vec<EncodedPacket>| -> bool {
         for p in packets {
             if packet_tx.blocking_send(p).is_err() {
                 return false;

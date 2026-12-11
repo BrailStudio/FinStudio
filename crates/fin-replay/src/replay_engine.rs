@@ -31,7 +31,7 @@ impl ReplayEngine {
     ) -> FinResult<Self> {
         let buffer = Arc::new(Mutex::new(RingBuffer::new(settings.buffer_seconds)));
         let buffer_for_thread = buffer.clone();
-        let (shutdown_tx, mut shutdown_rx) = tokio::sync::watch::channel(false);
+        let (shutdown_tx, shutdown_rx) = tokio::sync::watch::channel(false);
 
         let mut encoder = FfmpegEncoder::new(
             settings.encoder,
