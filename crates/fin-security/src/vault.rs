@@ -1,7 +1,6 @@
 use fin_core::error::{FinError, FinResult};
 use uuid::Uuid;
 use windows::core::{HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::FILETIME;
 use windows::Win32::Security::Credentials::{
     CredDeleteW, CredEnumerateW, CredFree, CredReadW, CredWriteW, CRED_ENUMERATE_FLAGS, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE,
     CRED_TYPE_GENERIC,
@@ -11,6 +10,12 @@ use windows::Win32::Security::Credentials::{
 /// during account cleanup/uninstall) can find exactly this app's entries
 /// and nothing else on the user's system.
 const TARGET_PREFIX: &str = "FinStudio_StreamKey_";
+
+/// windows-rs 0.58's `WIN32_ERROR` has no `to_hresult()`, so the
+/// "no such credential" check goes through `HRESULT::from_win32`.
+fn is_not_found(e: &windows::core::Error) -> bool {
+    e.code() == windows::core::HRESULT::from_win32(windows::Win32::Foundation::ERROR_NOT_FOUND.0)
+}
 
 pub struct CredentialVault;
 
@@ -27,18 +32,12 @@ impl CredentialVault {
         let mut blob: Vec<u16> = stream_key.encode_utf16().collect();
 
         let mut credential = CREDENTIALW {
-            Flags: Default::default(),
             Type: CRED_TYPE_GENERIC,
             TargetName: PWSTR(target_name.as_ptr() as *mut u16),
-            Comment: PWSTR::null(),
-            LastWritten: FILETIME::default(),
             CredentialBlobSize: (blob.len() * 2) as u32,
             CredentialBlob: blob.as_mut_ptr() as *mut u8,
             Persist: CRED_PERSIST_LOCAL_MACHINE,
-            AttributeCount: 0,
-            Attributes: std::ptr::null_mut(),
-            TargetAlias: PWSTR::null(),
-            UserName: PWSTR::null(),
+            ..Default::default()
         };
 
         unsafe {
@@ -57,7 +56,7 @@ impl CredentialVault {
             let result = CredReadW(
                 PCWSTR(target_name.as_ptr()),
                 CRED_TYPE_GENERIC,
-                None,
+                0,
                 &mut credential_ptr,
             );
 
@@ -79,7 +78,7 @@ impl CredentialVault {
                     CredFree(credential_ptr as *const _);
                     Ok(Some(key))
                 }
-                Err(e) if e.code() == windows::Win32::Foundation::ERROR_NOT_FOUND.to_hresult() => Ok(None),
+                Err(e) if is_not_found(&e) => Ok(None),
                 Err(e) => Err(FinError::SecureStorageError(format!("CredReadW failed: {e}"))),
             }
         }
@@ -88,9 +87,9 @@ impl CredentialVault {
     pub fn delete_stream_key(profile_id: Uuid) -> FinResult<()> {
         let target_name = HSTRING::from(format!("{TARGET_PREFIX}{profile_id}"));
         unsafe {
-            match CredDeleteW(PCWSTR(target_name.as_ptr()), CRED_TYPE_GENERIC, None) {
+            match CredDeleteW(PCWSTR(target_name.as_ptr()), CRED_TYPE_GENERIC, 0) {
                 Ok(()) => Ok(()),
-                Err(e) if e.code() == windows::Win32::Foundation::ERROR_NOT_FOUND.to_hresult() => Ok(()),
+                Err(e) if is_not_found(&e) => Ok(()),
                 Err(e) => Err(FinError::SecureStorageError(format!("CredDeleteW failed: {e}"))),
             }
         }
@@ -109,13 +108,13 @@ impl CredentialVault {
                     let list = std::slice::from_raw_parts(creds, count as usize);
                     for &cred in list {
                         let name = (*cred).TargetName;
-                        if CredDeleteW(PCWSTR(name.0), CRED_TYPE_GENERIC, None).is_ok() {
+                        if CredDeleteW(PCWSTR(name.0), CRED_TYPE_GENERIC, 0).is_ok() {
                             removed += 1;
                         }
                     }
                     CredFree(creds as *const _);
                 }
-                Err(e) if e.code() == windows::Win32::Foundation::ERROR_NOT_FOUND.to_hresult() => {}
+                Err(e) if is_not_found(&e) => {}
                 Err(e) => return Err(FinError::SecureStorageError(format!("CredEnumerateW failed: {e}"))),
             }
         }

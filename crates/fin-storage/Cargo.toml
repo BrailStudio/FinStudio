@@ -8,5 +8,6 @@ fin-core.workspace = true
 windows.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+chrono.workspace = true
 tracing.workspace = true
 anyhow.workspace = true

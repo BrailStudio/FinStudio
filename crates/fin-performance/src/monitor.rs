@@ -5,7 +5,7 @@ use windows::core::PCWSTR;
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Performance::{
     PdhAddEnglishCounterW, PdhCollectQueryData, PdhGetFormattedCounterValue, PdhOpenQueryW,
-    PDH_FMT_COUNTERVALUE, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY,
+    PDH_FMT_COUNTERVALUE, PDH_FMT_DOUBLE,
 };
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows::Win32::System::Threading::{
@@ -57,10 +57,12 @@ pub struct ResourceMonitor {
     last_sys_total: u64,
 }
 
+/// PDH handles are plain `isize` values in the `windows` bindings (there is
+/// no `PDH_HQUERY`/`PDH_HCOUNTER` type in windows-rs 0.58).
 struct GpuQuery {
-    query: PDH_HQUERY,
-    engine_counter: PDH_HCOUNTER,
-    vram_counter: PDH_HCOUNTER,
+    query: isize,
+    engine_counter: isize,
+    vram_counter: isize,
 }
 
 impl ResourceMonitor {
@@ -101,10 +103,9 @@ impl ResourceMonitor {
         unsafe {
             let process = GetCurrentProcess();
 
-            let mut mem_counters = PROCESS_MEMORY_COUNTERS {
-                cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
-                ..Default::default()
-            };
+            // windows-rs 0.58 doesn't derive `Default` for this struct.
+            let mut mem_counters: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+            mem_counters.cb = std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
             GetProcessMemoryInfo(process, &mut mem_counters, mem_counters.cb)?;
             let ram_mb = mem_counters.WorkingSetSize as f64 / (1024.0 * 1024.0);
 
@@ -205,18 +206,18 @@ fn filetime_to_u64(ft: FILETIME) -> u64 {
 /// name.
 fn try_open_gpu_query() -> anyhow::Result<GpuQuery> {
     unsafe {
-        let mut query = PDH_HQUERY::default();
+        let mut query: isize = 0;
         if !PdhOpenQueryW(PCWSTR::null(), 0, &mut query).succeeded() {
             anyhow::bail!("PdhOpenQueryW failed");
         }
 
-        let mut engine_counter = PDH_HCOUNTER::default();
+        let mut engine_counter: isize = 0;
         let engine_path = widestring("\\GPU Engine(*)\\Utilization Percentage");
         if !PdhAddEnglishCounterW(query, PCWSTR(engine_path.as_ptr()), 0, &mut engine_counter).succeeded() {
             anyhow::bail!("GPU engine counter is not available");
         }
 
-        let mut vram_counter = PDH_HCOUNTER::default();
+        let mut vram_counter: isize = 0;
         let vram_path = widestring("\\GPU Process Memory(*)\\Dedicated Usage");
         if !PdhAddEnglishCounterW(query, PCWSTR(vram_path.as_ptr()), 0, &mut vram_counter).succeeded() {
             anyhow::bail!("GPU memory counter is not available");
