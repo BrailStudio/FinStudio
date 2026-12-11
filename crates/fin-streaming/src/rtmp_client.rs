@@ -13,7 +13,6 @@ use tokio::net::TcpStream;
 pub struct RtmpClient {
     stream: TcpStream,
     session: ClientSession,
-    stream_id: Option<f64>,
 }
 
 impl RtmpClient {
@@ -42,11 +41,7 @@ impl RtmpClient {
         send_results(&mut stream, vec![connect_results]).await
             .map_err(|e| FinError::StreamConnectFailed(e.to_string()))?;
 
-        let mut client = Self {
-            stream,
-            session,
-            stream_id: None,
-        };
+        let mut client = Self { stream, session };
 
         client.wait_for_connect_success().await?;
 

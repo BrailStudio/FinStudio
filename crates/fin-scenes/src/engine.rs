@@ -525,7 +525,7 @@ fn to_jpeg(canvas: &Canvas) -> Option<(u32, u32, Vec<u8>)> {
     }
 
     let mut jpeg = Vec::new();
-    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 70);
+    let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 70);
     encoder.encode(&rgb, w, h, image::ExtendedColorType::Rgb8).ok()?;
     Some((w, h, jpeg))
 }
